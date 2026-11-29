@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  validate-python:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -22,17 +22,57 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install Python dependencies for importer and tests
+        run: python -m pip install -r requirements.txt
       - name: Check generated catalogues without rewriting
         run: |
           python scripts/build_catalogue.py --check
           python scripts/build_book_catalogue.py --check
-      - name: Validate provenance, texts, JSON and local links
-        run: python scripts/validate.py
-      - name: Test generation and search regressions
+      - name: Validate provenance, texts, JSON and local links (including -O)
         run: |
-          python -m unittest discover -s tests -p 'test_*.py'
-          node --test tests/catalogue.test.cjs
-      - name: Check whitespace and unexpected generated changes
+          python scripts/validate.py
+          python -O scripts/validate.py
+      - name: Run Python validation and importer tests
+        run: python -m unittest discover -s tests -p 'test_*.py'
+
+  validate-js-and-hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Test offline catalogue search regressions
+        run: node --test tests/catalogue.test.cjs
+      - name: Check committed whitespace and unexpected generated changes
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          git diff --check
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              base=$(git merge-base "$PR_BASE" HEAD)
+              ;;
+            push)
+              base="$PUSH_BEFORE"
+              if [ "$base" = "0000000000000000000000000000000000000000" ]; then
+                base=
+                if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+                  base=$(git merge-base "refs/remotes/origin/$DEFAULT_BRANCH" HEAD 2>/dev/null) || base=
+                fi
+              fi
+              ;;
+            workflow_dispatch)
+              base=$(git rev-parse --verify HEAD^ 2>/dev/null) || base=
+              ;;
+          esac
+          if [ -z "$base" ]; then
+            base=$(git hash-object -w -t tree --stdin </dev/null)
+          fi
+          git diff --check "$base" HEAD
           git diff --exit-code
