@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Extract the four reviewed historic texts from explicitly supplied snapshots.
+"""Historical one-off seed script (2026-10-03) for the initial four reviewed texts.
 
-This is an edition-specific transcription recipe, not a bulk lyric scraper.
-Usage: python scripts/seed_historical_texts.py /path/to/research
+Archived for provenance only; running it with --confirm-historical-seed overwrites data/versions.json.
+Usage: python scripts/archive/seed_historical_texts.py --confirm-historical-seed /path/to/research
 Existing changed text files are never silently overwritten.
 """
 from __future__ import annotations
@@ -10,12 +10,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
+import argparse
 from pathlib import Path
 
 from lxml import html
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DAY = "2026-10-03"
 AWS = "https://www.antiwarsongs.org/canzone.php?id=2003&lang=en"
 
@@ -80,7 +80,22 @@ def poem_wikitext(page):
 
 
 def main():
-    folder = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(
+        description="Historical one-off seed script (2026-10-03). Overwrites data/versions.json when confirmed."
+    )
+    parser.add_argument("snapshot_dir", type=Path, help="Directory containing downloaded HTML snapshots")
+    parser.add_argument(
+        "--confirm-historical-seed",
+        action="store_true",
+        help="Required safety flag to confirm overwriting data/versions.json",
+    )
+    args = parser.parse_args()
+    if not args.confirm_historical_seed:
+        parser.error(
+            "Historical one-off seed script (2026-10-03). "
+            "Pass --confirm-historical-seed if you really intend to re-seed data/versions.json."
+        )
+    folder = args.snapshot_dir
     records = [
         record("fr-pottier-1908", "fr", "法语", "鲍狄埃原词：1908年刊本", 1908, "Eugène Pottier", 1887,
                "《Chants révolutionnaires》1908年版，第23–25页；创作于1871年", [1,2,3,4,5,6],
