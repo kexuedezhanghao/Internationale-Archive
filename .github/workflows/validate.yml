@@ -34,6 +34,8 @@ jobs:
           python -O scripts/validate.py
       - name: Run Python validation and importer tests
         run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Check unexpected working-tree changes
+        run: git diff --exit-code
 
   validate-js-and-hygiene:
     runs-on: ubuntu-latest
